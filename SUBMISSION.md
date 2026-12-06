@@ -1,10 +1,10 @@
 # AI VoiceGuard — Engineering Challenge Submission
 
-**Submission Header:** [Problem Number] — AI Voice Agent Safety & Invariant Verification (AI VoiceGuard)  
-**Candidate Name:** [Full Name]  
-**Institution & Roll Identifier:** [College Name | Roll Number]  
+**Submission Header:** Problem 4 — AI Voice Agent Safety & Invariant Verification (AI VoiceGuard)  
+**Candidate Name:** Gauri Gupta  
+**Institution & Roll Identifier:** VIT BHOPAL UNIVERSITY | 23BHI10001  
 **GitHub Repository Link:** https://github.com/Gauri-gupta-18/Yubi-Voice-AI-Assignment  
-**Target Commit Hash:** [Run `git rev-parse HEAD` after final header commit]
+**Target Commit Hash:** Code snapshot `4555077` (final header update on `main`)
 
 ---
 
