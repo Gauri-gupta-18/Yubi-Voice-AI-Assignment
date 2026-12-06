@@ -1,0 +1,36 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voiceguard-backend
+    ports:
+      - "8000:8000"
+    environment:
+      VOICEGUARD_ENVIRONMENT: docker-demo
+      VOICEGUARD_LOG_LEVEL: INFO
+      VOICEGUARD_DATABASE_URL: sqlite:////app/data/voiceguard.db
+      VOICEGUARD_DEFAULT_POLICY_VERSION: "1.0.0"
+    volumes:
+      - voiceguard_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+    container_name: voiceguard-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  voiceguard_data:
+

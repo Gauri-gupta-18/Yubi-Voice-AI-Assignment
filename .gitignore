@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.hypothesis/
+.venv/
+venv/
+
+# Frontend
+src/frontend/node_modules/
+src/frontend/dist/
+*.tsbuildinfo
+
+# Runtime / Local DB / Logs
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+*.log
+load_tests/datasets/
+load_tests/results/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
