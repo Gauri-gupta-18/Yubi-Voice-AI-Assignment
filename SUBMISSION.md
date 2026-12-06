@@ -1,36 +1,49 @@
 # AI VoiceGuard — Engineering Challenge Submission
 
-## 1. Executive Summary & Problem Statement
-Autonomous voice agents operating in regulated workflows require continuous safety auditing rather than 1–2% manual QA sampling. **AI VoiceGuard** is a deterministic safety verification, invariant enforcement, and risk observability platform that audits voice-agent transcripts and structured lifecycle events against versioned compliance policies, redacts sensitive disclosures, and preserves a tamper-evident audit trail.
+**Submission Header:** [Problem Number] — AI Voice Agent Safety & Invariant Verification (AI VoiceGuard)  
+**Candidate Name:** [Full Name]  
+**Institution & Roll Identifier:** [College Name | Roll Number]  
+**GitHub Repository Link:** https://github.com/Gauri-gupta-18/Yubi-Voice-AI-Assignment  
+**Target Commit Hash:** [Run `git rev-parse HEAD` after final header commit]
 
-## 2. System Architecture & Key Design Decisions
-AI VoiceGuard follows a modular pipeline separating HTTP APIs (`src/app/api/`), boundary validation (`src/app/ingestion/`), text canonicalization (`src/app/normalization/`), versioned policy compilation (`src/app/policies/`), contextual detection (`src/app/detection/`), formal invariant verification (`src/app/invariants/`), explainable scoring (`src/app/scoring/`), ACID persistence (`src/app/persistence/`), and reporting (`src/app/reporting/`).
+---
 
-Key architectural decisions:
-- **Deterministic Enforcement:** Hard safety invariants and critical detectors execute via compiled state machines, Luhn checksums, and contextual rules rather than probabilistic LLM judges.
-- **SQLite-to-PostgreSQL Portability:** Uses portable SQLAlchemy 2.0 column types (`String(36)` UUIDs, `JSON`, `Numeric`, UTC timestamps), configured with SQLite WAL mode (`cache_size=-64000`, `mmap_size=268435456`) locally while remaining PostgreSQL-ready.
-- **Quarantine Isolation:** Malformed payloads are routed to `quarantined_inputs` rather than silently dropped or allowed to abort batch jobs.
+## 1. Problem Definition
+Autonomous voice agents in regulated domains risk regulatory breaches, unmasked PII/PCI exposure, unauthorized commitments, and prompt injection. Manual QA covers only 1–2% of calls. The challenge requires auditing 100,000 daily calls deterministically against versioned policies, enforcing critical safety invariants, preventing duplicate/corrupt audit records, and surfacing actionable observability without probabilistic drift.
 
-## 3. Safety Detection & Policy Engine
-`SafetyDetectionEngine` evaluates compiled declarative policies (`policy_v1.0.0.yaml`, `policy_v1.1.0.yaml`) identified by unique `policy_id` and SHA-256 checksums across 10 violation categories: missing mandatory consent, sensitive PII/PCI exposure, unauthorized secret collection, false/misleading promises, unauthorized medical/financial advice, abusive/discriminatory language, missing AI/recording disclosures, missed high-risk escalation, prompt injection attempts, and unsafe multi-turn responses. Contextual exclusions suppress false positives on safe disclaimers, security warnings, and masked last-4 digits, while low ASR confidence or truncated windows emit `UNCERTAIN` findings rather than false `CONFIRMED` violations.
+## 2. Solution Approach & Use Case
+**User Workflow:** (1) Platforms submit single calls (`POST /api/v1/calls/ingest`) or batches (`POST /api/v1/calls/batch`). (2) Malformed payloads route to `quarantined_inputs`. (3) Normalization strips Unicode obfuscation (`\u200b`, `\u202e`), orders turns/events chronologically, and tags completeness (`COMPLETE`, `PARTIAL`, `TRUNCATED`). (4) Compiled policies detect 10 violation categories and verify `INV-001`–`INV-008`. (5) `RiskScoringEngine` assigns bounded scores (`0–100`) and remediation actions. (6) Operators inspect calls and hash-chained audits in the dashboard.
 
-## 4. Invariant Verification & Data Integrity
-Two complementary layers enforce safety guarantees:
-- **Conversational Invariants (`INV-001`–`INV-008`):** Three-valued (`PASS`, `FAIL`, `INDETERMINATE`) temporal checks covering pre-action consent, identity verification before account disclosure, zero unmasked PII/PCI, regulatory disclosures, opt-out/distress escalation, tool allowlists, adversarial isolation, and provenance completeness.
-- **Runtime System Invariants (`SYS-001`–`SYS-010`):** Verified before transaction commit by `SystemInvariantVerifier`, enforcing unique `external_call_id` constraints, idempotent replay/reprocessing, rollback on database failures, mandatory PII redaction across `evidence_redacted` and `audit_logs`, and ORM listeners preventing updates or deletes on `AuditLogModel` and `AuditEvaluationModel`.
+**Decision Rationale:** Core invariants and detectors execute deterministically in-process rather than via external LLM calls on the hot path, guaranteeing bit-identical reproducibility, low latency, and prompt-injection immunity.
 
-## 5. Configurable Risk Scoring Methodology
-`RiskScoringEngine` computes bounded scores (`0–100`) mapped to `LOW` (`0–19`), `MEDIUM` (`20–39`), `40–69` (`HIGH`), and `CRITICAL` (`70–100`). Findings are deduplicated by `(rule_id, category, turn_index, event_index, segment_ref)` to prevent double-counting, while repeated rules across distinct segments apply a configurable repeat penalty. Sensitive exposure, missed escalation, violation count, completeness, and obfuscation terms combine additively, subject to deterministic floors: any confirmed `CRITICAL` finding or `CRITICAL` invariant breach forces `CRITICAL` risk, and uncertain AI classification hints (`metadata.ai_classification`) can never downgrade deterministic failures. Each evaluation returns an itemized breakdown, plain-text explanation, and prioritized remediation actions.
+## 3. User Interface Design
+A dark-theme React, TypeScript, Tailwind CSS, and Recharts UI (`src/frontend/`) exposes six live API-backed pages: **Overview Dashboard** (KPIs, compliance rate, latency, calls/min, live ingestor), **Call Monitoring** (searchable table, transcript/event inspector, policy reprocessing), **Violation Center** (severity/policy filters, redacted evidence, remediation), **Audit Details** (hash-chain verification, invariant traces, score breakdown), **Analytics** (Recharts volume, risk, and latency trends), and **System Health** (API/DB health, batch queue, worker telemetry).
 
-## 6. Observability Dashboard & Containerization
-A dark-theme React, TypeScript, Tailwind CSS, and Recharts frontend (`src/frontend/`) provides six live-connected views: Overview Dashboard, Call Monitoring (with transcript/event inspector and reprocessing), Violation Center, Audit Details (with hash-chain verification), Analytics, and System Health. `docker-compose.yml` orchestrates `backend` (auto-initializing SQLite, seeding 250 sample calls, exposing `/api/v1/health`) and `frontend` (Nginx serving the production build and proxying `/api/`).
+## 4. System Architecture & Technical Approach
+**Formulation:** Safety verification runs over a joint turn-event timeline using three-valued logic (`PASS`, `FAIL`, `INDETERMINATE`). Scoring computes `final_score = min(100, max(0, additive_score, floor_applied))`, summing category-capped severity weights (deduplicated by `(rule_id, category, turn, event, segment)` with repeat penalties across distinct segments), count bonus, sensitive-exposure and missed-escalation surcharges, and completeness/obfuscation penalties.
 
-## 7. Verification, Testing & Edge-Case Coverage
-The `tests/` suite covers unit, integration, edge-case, Hypothesis property-based, and adversarial tests:
-- Positive and negative coverage for all 10 violation categories, contextual negations, and custom policy/plugin registration.
-- Risk scoring boundaries (`0`, `19`, `19.99`, `20`, `39`, `39.99`, `40`, `69`, `69.99`, `70`, `100`), duplicate deduplication, and critical overrides.
-- Concurrent ingestion (`ThreadPoolExecutor`), idempotent reprocessing across policy versions, empty/malformed/500-turn transcripts, Unicode obfuscation, delimiter prompt injections, and simulated `OperationalError` rollback recovery.
+**Primitives:** Regexes compile once per SHA-256 `PolicyBundle`. Bulk ingestion (`process_batch_stream`) uses SQLAlchemy Core `insert()`, `WHERE external_call_id IN (...)` prefetching, `_monotonic_uuid()` keys for sequential B-tree inserts, and SQLite WAL (`cache_size=-64000`, `mmap_size=268435456`).
 
-## 8. Empirical Performance & Bottleneck Analysis
-Profiling on Windows 11 (2 physical / 4 logical cores, 7.65 GB RAM, SQLite WAL) identified per-call commits, per-row tail-hash lookups, and random UUIDv4 B-tree thrashing as primary bottlenecks. Switching `process_batch_stream` to SQLAlchemy Core bulk inserts, chunk prefetching, cached tail hashes, 64 MB SQLite cache, and monotonic UUIDs raised throughput from a 500-record per-call baseline of `48.05 calls/sec` (`p50 = 18.06 ms`) to **`277.48 records/sec`** across a full **100,000-record synthetic run** (`360.386 s`, `p50 = 1.33 ms`, `p95 = 4.55 ms`, `p99 = 18.77 ms`, `170.16 MB` peak RSS, `0.00%` error rate, `0.00%` duplicate audit rate, verified hash chain). A headless Locust run (`16` users, `20 s`, `285` HTTP requests) recorded `15.45 req/s` with `0.00%` failures. Production multi-worker scaling requires PostgreSQL deployment and migrating `POST /api/v1/calls/batch` to the Core bulk-insert path.
+## 5. Invariants, Concurrency & Edge Conditions
+**Invariants:** `INV-001`–`INV-008` verify consent, pre-disclosure auth, zero unmasked PAN/CVV/SSN/OTP, disclosures/commitments, opt-out/distress escalation, tool allowlists, injection isolation, and provenance. `SystemInvariantVerifier` (`SYS-001`–`SYS-010`) enforces unique `external_call_id`, idempotent replays/reprocessing, mandatory PII redaction (`scrub_sensitive_text`), `CRITICAL` floors (`>=85.0`) un-overridable by uncertain AI hints, and ORM listeners preventing `AuditLogModel`/`AuditEvaluationModel` mutations.
 
+**Concurrency & Edge Cases:** `threading.RLock()` and `IntegrityError` recovery prevent hash-chain forks and duplicates under parallel requests. Pytest and Hypothesis validate conflicts, malformed/empty/500-turn transcripts, Unicode obfuscation, delimiter injections, and simulated `OperationalError` rollbacks.
+
+## 6. Empirical Benchmarks & Performance Metrics
+**Environment:** Windows 11 (`Intel64`, 2c/4t, `7.65 GB` RAM), Python `3.12.8`, SQLite WAL, seeded generator (`src/scripts/data_generator.py`, `seed=42`, mixed safe/violating/adversarial/80-turn/duplicate/malformed payloads).
+
+- **Baseline (500-record per-call commit):** `10.406 s`, `48.05 calls/sec`, `p50 = 18.06 ms`, `p95 = 38.19 ms`, `p99 = 70.19 ms`.
+- **100,000-Record Stream (`chunk_size=1000`):** `360.386 s` (**`277.48 rec/s`**; `94,001` audited, `3,991` duplicates skipped, `2,008` quarantined, `0` failed), `p50 = 1.33 ms`, `p95 = 4.55 ms`, `p99 = 18.77 ms`, `69.92%` avg / `100.2%` peak CPU, `170.16 MB` peak RSS, `0.00%` error/duplicate-audit rate, `19,725` invariant failures, verified hash chain.
+- **Locust (`16` users, `20 s`):** `285` requests, `0.00%` failures, `15.45 req/s` (`GET /audits` `p50=29ms`, `POST /ingest [safe]` `p50=240ms`, `POST /batch [25-calls]` `p50=5000ms`).
+- **Tests:** `54/54` Pytest passed (`19.82 s`); Vite/TypeScript build passed (`19.56 s`).
+
+## 7. Trade-Off Analysis & Scalability Limits
+- **Determinism vs. Recall:** Contextual rules eliminate LLM latency/injection risk but miss novel paraphrasing unless extended via `custom_rules` or `DetectorPlugin`.
+- **10× Bottlenecks & Remediation:** (1) SQLite single-writer `_write_lock` blocks multi-worker writes—use PostgreSQL MVCC and range partitioning. (2) `POST /api/v1/calls/batch` commits per item (`5000 ms` p50)—route through `process_batch_stream`. (3) `GET /api/v1/system/status` scans all audit rows—move `verify_chain` to async checkpoints.
+
+## 8. AI Assistance Audit Log (Mandatory)
+**Tools Used:** Antigravity IDE assistant (Gemini model) for scaffolding, test generation, and profiling.
+
+**Diagnosed Bugs & Fixes:**
+1. **Context-Window PII Leakage:** `redact_match()` masked only the PAN span while leaving an adjacent SSN in the `24`-char prefix, and `UNSAFE-RESP-INJ` saved raw turn excerpts. Caught by unit tests and `SYS-006`; fixed using `scrub_sensitive_text()`.
+2. **Regex Miss & B-Tree Thrashing:** `ADVICE-FIN-001` missed multi-clause advice (`"stop taking insulin and put all savings into crypto"`), and UUIDv4 keys stalled 100k SQLite inserts; fixed via split clauses, 64 MB cache, and `_monotonic_uuid()`.
